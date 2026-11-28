@@ -71,13 +71,22 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 <h1>Church Health Scoreboard</h1>
 <p class="sub">Monthly reports from our leaders, one honest picture of the field, and prayer before action.</p>
 <div class="chips" role="group" aria-label="Section"><button class="chip" data-tab="report">Submit a monthly report</button><button class="chip" data-tab="board">Scoreboard</button></div>
-<div class="panel" id="gate" hidden><h3>Enter the access code</h3><p class="muted">Ask the church office for the code.</p><label>Access code<input id="code" type="password" autocomplete="off"></label><p><button class="chip" id="unlock">Unlock</button></p></div>
+<div class="panel" id="gate" hidden>
+<div id="g_in"><h3>Sign in</h3><p class="muted">Use the email you signed up with and the passcode we emailed you.</p>
+<label>Email address<input id="g_email" type="email" autocomplete="email"></label>
+<label>Passcode<input id="g_pass" type="password" autocomplete="current-password"></label>
+<p><button class="chip" id="g_login">Sign in</button> <button class="link" id="g_toreq">I need a passcode</button></p></div>
+<div id="g_req" hidden><h3>Request access</h3><p class="muted">Enter your name and email. When your request is approved, your passcode will be emailed to you.</p>
+<label>Your name<input id="g_name" autocomplete="name"></label>
+<label>Email address<input id="g_remail" type="email"></label>
+<p><button class="chip" id="g_request">Request access</button> <button class="link" id="g_tosign">I already have a passcode</button></p></div>
+<p class="muted" id="g_msg"></p></div>
 <div class="muted" id="sync" style="margin-bottom:8px"></div>
 
 <section id="sec-report">
 <div class="panel">
 <h3>Monthly report</h3>
-<div class="bar"><label>Your name<input id="r_name" autocomplete="name"></label><label>Email address<input id="r_email" type="email" autocomplete="email"></label></div>
+<div class="bar"><label>Your name<input id="r_name" autocomplete="name" readonly></label><label>Email address<input id="r_email" type="email" autocomplete="email" readonly></label></div>
 <div class="bar"><label>I oversee a<select id="r_type"><option>Community</option><option>Ministry</option></select></label><label>Name of my community or ministry<select id="r_unitsel"></select></label></div>
 <div class="bar" id="r_otherwrap" hidden><label>Type the name of your community or ministry<input id="r_unit" autocomplete="off"></label></div>
 <div class="bar"><label>Date of this report<input id="r_date" type="date"></label><label>Month being reported<select id="r_month"></select></label><label>Year<input id="r_year" type="number" min="2020" max="2100"></label></div>
@@ -111,7 +120,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
   <p>Small groups swing widely: going from 2 to 3 is +50%. Bases under 10 are marked “small base.”</p>
   <p>Numbers are a tool for discernment, not a verdict on anyone’s faithfulness. Pray first.</p>
 </details>
-<button class="link" id="reload">Reload data</button>
+<button class="link" id="reload">Reload data</button> <button class="link" id="signout">Sign out</button>
 </main>
 <script>
 const API="https://script.google.com/macros/s/AKfycbyQqFStWoRbq4Hkl992-cd5S5qumdUcw0sDDYD22Q7JEzbqFjWOv0FDs1F9N6ghYwf1/exec";
@@ -149,7 +158,7 @@ const LABEL={declining:"Declining",plateauing:"Plateauing",growing:"Growing",rep
 
 
 const NOW=new Date(),localDate=()=>NOW.getFullYear()+"-"+String(NOW.getMonth()+1).padStart(2,"0")+"-"+String(NOW.getDate()).padStart(2,"0");
-let S={tab:"report",tf:"quarterly",th:10,y:NOW.getFullYear(),per:Math.floor(NOW.getMonth()/3)+1,view:"__all__",code:"",name:"",email:"",type:"Community",unit:""};
+let S={tab:"report",tf:"quarterly",th:10,y:NOW.getFullYear(),per:Math.floor(NOW.getMonth()/3)+1,view:"__all__",code:"",pass:"",name:"",email:"",type:"Community",unit:""};
 try{const x=localStorage.getItem("chc-v3");if(x)S=Object.assign(S,JSON.parse(x))}catch(e){}
 const $=id=>document.getElementById(id),save=()=>{try{localStorage.setItem("chc-v3",JSON.stringify(S))}catch(e){}};
 const num=v=>(v===""||v==null||isNaN(+v))?null:+v;
@@ -233,13 +242,14 @@ function unitsHTML(w){
     return`<div class="ov"><span>${esc(u)} <span class="muted">(${ty})</span></span>${r}</div>`}).join("");
   return`<div class="panel"><h3 style="font-size:1.05rem;margin-bottom:6px">Each community and ministry</h3>${rows}</div>`}
 
-async function api(b){const r=await fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(Object.assign({code:S.code},b))});return r.json()}
+async function api(b){const r=await fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(Object.assign({email:S.email,pass:S.pass},b))});return r.json()}
 function status(t,bad){const s=$("sync");s.textContent=t;s.style.color=bad?"var(--dec)":"var(--mute)"}
 async function load(m){
-  if(!S.code){$("gate").hidden=false;return}
+  if(!S.email||!S.pass){$("gate").hidden=false;return}
   status("Loading reports…");
-  try{const r=await api({action:"getAll"});if(!r.ok){status(r.error,1);$("gate").hidden=false;return}
-    R=r.reports;$("gate").hidden=true;renderView();renderUnitList();renderBoard();status(m||"Reports are up to date.")}
+  try{const r=await api({action:"getAll"});if(!r.ok){status(r.error,1);gmsg(r.error,1);$("gate").hidden=false;return}
+    if(r.me){S.name=r.me.name;S.email=r.me.email;$("r_name").value=r.me.name;$("r_email").value=r.me.email;save()}
+    R=r.reports;$("gate").hidden=true;gmsg("");renderView();renderUnitList();renderBoard();status(m||"Reports are up to date.")}
   catch(e){status("Can’t reach the server. Check your connection and the web app link.",1)}}
 async function submitReport(){
   const t=$("r_type").value,F=FIELDS[t],name=$("r_name").value.trim(),email=$("r_email").value.trim(),unit=getUnit(),date=$("r_date").value,y=$("r_year").value,mo=+$("r_month").value;
@@ -249,7 +259,7 @@ async function submitReport(){
   $("fmsg").textContent="";const month=y+"-"+String(mo+1).padStart(2,"0");
   const ex=R.find(r=>r.type===t&&r.unit===unit&&r.month===month);
   if(ex&&!confirm(`A report for ${unit} for ${MN[mo]} ${y} was already submitted by ${ex.name} on ${ex.at}. Replace it? The earlier version stays in the log.`))return;
-  if(!S.code){$("gate").hidden=false;$("fmsg").textContent="Enter the access code first.";return}
+  if(!S.pass){$("gate").hidden=false;$("fmsg").textContent="Please sign in first.";return}
   status("Submitting…");
   try{const r=await api({action:"submit",report:{type:t,unit,month,date,name,email,v}});
     if(!r.ok){status(r.error,1);return}
@@ -265,10 +275,16 @@ $("yr").onchange=e=>{S.y=+e.target.value||S.y;renderBoard();save()};
 $("per").onchange=e=>{S.per=+e.target.value;renderBoard();save()};
 $("th").onchange=e=>{S.th=+e.target.value;renderBoard();save()};
 $("view").onchange=e=>{S.view=e.target.value;renderBoard();save()};
-$("unlock").onclick=()=>{const c=$("code").value.trim();if(!c)return;S.code=c;save();load()};
+const gmsg=(t,bad)=>{$("g_msg").textContent=t||"";$("g_msg").style.color=bad?"var(--dec)":"var(--mute)"};
+$("g_login").onclick=()=>{const e=$("g_email").value.trim().toLowerCase(),p=$("g_pass").value.trim();if(!e||!p){gmsg("Enter your email and passcode.",1);return}S.email=e;S.pass=p;save();gmsg("");load()};
+$("g_toreq").onclick=()=>{$("g_in").hidden=true;$("g_req").hidden=false;gmsg("")};
+$("g_tosign").onclick=()=>{$("g_req").hidden=true;$("g_in").hidden=false;gmsg("")};
+$("g_request").onclick=async()=>{const n=$("g_name").value.trim(),e=$("g_remail").value.trim();if(!n||!e){gmsg("Please enter your name and email address.",1);return}
+  gmsg("Sending your request…");try{const r=await api({action:"signup",name:n,email:e});gmsg(r.ok?r.message:r.error,!r.ok)}catch(x){gmsg("Couldn’t reach the server. Please try again.",1)}};
+$("signout").onclick=()=>{S.pass="";S.name="";S.email="";save();R=[];$("r_name").value="";$("r_email").value="";$("g_pass").value="";renderView();renderBoard();$("gate").hidden=false;status("Signed out.")};
 $("submit").onclick=submitReport;$("reload").onclick=()=>load();
 
-$("r_name").value=S.name;$("r_email").value=S.email;$("r_type").value=S.type;
+$("r_name").value=S.name;$("r_email").value=S.email;$("g_email").value=S.email;$("r_type").value=S.type;
 $("r_date").value=localDate();$("r_year").value=NOW.getFullYear();
 $("r_month").innerHTML=MN.map((m,i)=>`<option value="${i}">${m}</option>`).join("");$("r_month").value=NOW.getMonth();
 renderForm();setUnit(S.unit);renderPeriod();renderView();showTab();renderBoard();load();
